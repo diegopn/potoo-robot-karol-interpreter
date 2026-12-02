@@ -73,7 +73,9 @@ cargo check --locked
 cargo test --locked
 ```
 
-No prebuilt release has been published.
+## Prebuilt binaries
+
+Tagged releases publish command-line archives for Linux x86_64, Windows x86_64, Intel macOS x86_64, and Apple silicon macOS arm64. Unix downloads are `.tar.gz` files; Windows downloads are `.zip` files. Each archive contains the interpreter executable and its license. Verify downloads with the `SHA256SUMS` file attached to each [GitHub Release](https://github.com/diegopn/potoo-robot-karol-interpreter/releases).
 
 ## Support
 
