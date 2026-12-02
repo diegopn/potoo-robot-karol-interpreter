@@ -7,8 +7,12 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/diegopn/potoo-robot-karol-interpreter"
 homepage = "https://diegopn.github.io/potoo-site/manual/robot-karol/"
 readme = "README.md"
-description = "An evaluation scaffold for an independent Rust package concerning the Robot Karol educational environment."
+description = "An independent Rust interpreter library and command-line runner for Robot Karol programs."
 
 [lib]
 name = "potoo_robot_karol_interpreter"
 path = "src/lib.rs"
+
+[[bin]]
+name = "potoo-robot-karol"
+path = "src/bin/potoo-robot-karol.rs"

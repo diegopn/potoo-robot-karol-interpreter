@@ -8,6 +8,8 @@ After arranging a private channel, include the affected commit, Rust version, op
 
 For other project concerns, see [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
-## Current scope
+## Security boundaries
 
-This repository contains only a minimal Rust crate scaffold. It does not parse or execute Robot Karol source and has no language runtime or sandbox. This policy must be updated before source execution is introduced.
+The language runtime operates on an in-memory Robot Karol world and has no network or process operations. The CLI reads the requested source file and any files named by `Einfügen`. `FilesystemResolver` resolves absolute paths and paths relative to the including file. Embedding applications can provide a resolver that restricts library access; custom `Host` callbacks are also responsible for constraining their own effects.
+
+Worlds are limited to one million cells. Parser nesting, library nesting, expression nesting, and routine depth are limited to 256; runtime execution is limited to one million steps. A source program can request a long `Warten` duration, and the CLI waits for that duration. These limits reduce accidental resource exhaustion but do not provide operating-system isolation or sandboxing for untrusted source files.
