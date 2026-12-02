@@ -25,7 +25,7 @@ Robot Karol is a German educational programming language with a three-dimensiona
 
 ### Instructions
 
-The built-in instructions are `Schritt` and `Schritt(Anzahl)`, `LinksDrehen`, `RechtsDrehen`, `Hinlegen`, `Hinlegen(Anzahl)`, `Hinlegen(Farbe)`, `Aufheben`, `Aufheben(Anzahl)`, `MarkeSetzen`, `MarkeSetzen(Farbe)`, `MarkeLöschen`, `Warten`, `Warten(Anzahl)`, `Ton`, and `Beenden`. `Warten` without a parameter waits one second; its parameter is a number of milliseconds. Bricks may be red, yellow, blue, or green. Marks may be red, yellow, blue, green, or black.
+The built-in instructions are `Schritt` and `Schritt(Anzahl)`, `LinksDrehen`, `RechtsDrehen`, `Hinlegen`, `Hinlegen(Anzahl)`, `Hinlegen(Farbe)`, `Aufheben`, `Aufheben(Anzahl)`, `MarkeSetzen`, `MarkeSetzen(Farbe)`, `MarkeLöschen`, `Warten`, `Warten(Anzahl)`, `Ton`, `Beenden`, `Schnell`, and `Langsam`. `Warten` without a parameter waits one second; its parameter is a number of milliseconds. `Schnell` switches to fast execution and `Langsam` restores normal execution; a routine restores its caller's speed when it returns. Bricks may be red, yellow, blue, or green. Marks may be red, yellow, blue, green, or black.
 
 Programs can define recursive `Anweisung` routines, using `Methode` as an alias, and `Bedingung` routines. Routine parameters are integer values. A condition routine can set its result with `WAHR` or `FALSCH`; it may also call instructions and other conditions.
 
