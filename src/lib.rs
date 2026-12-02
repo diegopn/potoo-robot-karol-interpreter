@@ -4,6 +4,7 @@ use std::{
     collections::{HashMap, HashSet},
     fmt,
     path::Path,
+    sync::Arc,
 };
 
 const MAX_WORLD_CELLS: u64 = 1_000_000;
@@ -1044,7 +1045,7 @@ struct Module {
 }
 
 pub struct Program {
-    routines: HashMap<String, Routine>,
+    routines: HashMap<String, Arc<Routine>>,
     body: Vec<Statement>,
 }
 
@@ -1718,7 +1719,7 @@ fn is_reserved_identifier(value: &str) -> bool {
 
 struct SourceCollector<'a> {
     resolver: Option<&'a mut dyn SourceResolver>,
-    routines: HashMap<String, Routine>,
+    routines: HashMap<String, Arc<Routine>>,
     visited: HashSet<String>,
     active: HashSet<String>,
     diagnostics: Vec<Diagnostic>,
@@ -1772,7 +1773,7 @@ impl SourceCollector<'_> {
                     message: format!("routine `{}` is defined more than once", routine.name),
                 });
             } else {
-                self.routines.insert(key, routine);
+                self.routines.insert(key, Arc::new(routine));
             }
         }
         for (request, span) in module.imports {
@@ -2397,13 +2398,12 @@ impl<H: Host> Machine<'_, H> {
                 self.evaluate_number(expression, environment)?,
             );
         }
-        let body = routine.body.clone();
         let old_speed = self.host.world().fast;
         self.call_depth += 1;
         if expected_kind == RoutineKind::Condition {
             self.condition_values.push(false);
         }
-        let flow = self.execute_block(&body, &values);
+        let flow = self.execute_block(&routine.body, &values);
         let condition_value = if expected_kind == RoutineKind::Condition {
             self.condition_values.pop().unwrap_or(false)
         } else {
