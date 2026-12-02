@@ -1,0 +1,647 @@
+use std::collections::HashMap;
+use std::{fs, time::SystemTime};
+
+use potoo_robot_karol_interpreter::{
+    Color, Direction, FilesystemResolver, Host, Position, RunError, SourceFile, SourceResolver,
+    World, WorldEvent, parse, parse_with_resolver, run, run_with_resolver,
+};
+
+#[derive(Default)]
+struct TestHost {
+    world: World,
+    events: Vec<WorldEvent>,
+}
+
+impl TestHost {
+    fn new(width: u32, length: u32, height: u32) -> Self {
+        Self {
+            world: World::new(width, length, height).expect("valid reference world"),
+            events: Vec::new(),
+        }
+    }
+}
+
+impl Host for TestHost {
+    fn world(&self) -> &World {
+        &self.world
+    }
+
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
+    fn on_event(&mut self, event: WorldEvent) {
+        self.events.push(event);
+    }
+}
+
+#[test]
+fn instructions_world_changes_events_and_termination_follow_the_reference() {
+    let mut host = TestHost::new(6, 6, 5);
+    let source = r#"
+Programm
+    Karol.Schritt(2)
+    LinksDrehen()
+    Schritt
+    RechtsDrehen
+    Hinlegen
+    Hinlegen(2)
+    Hinlegen(blau)
+    MarkeSetzen
+    MarkeSetzen(schwarz)
+    MarkeLöschen
+    Warten
+    Warten(25)
+    Ton
+    Beenden
+    Ton
+endeProgramm
+"#;
+
+    run(source, &mut host).expect("reference instructions should execute");
+
+    assert_eq!(host.world.robot_position(), Position { x: 3, y: 2, z: 0 });
+    assert_eq!(host.world.direction(), Direction::East);
+    assert_eq!(
+        host.world.bricks_at(4, 2),
+        &[Color::Red, Color::Red, Color::Red, Color::Blue]
+    );
+    assert_eq!(host.world.mark_at(3, 2), None);
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        1
+    );
+    assert!(
+        host.events
+            .contains(&WorldEvent::Waited { milliseconds: 1000 })
+    );
+    assert!(
+        host.events
+            .contains(&WorldEvent::Waited { milliseconds: 25 })
+    );
+    assert_eq!(host.events.last(), Some(&WorldEvent::ProgramEnded));
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::BrickPlaced { .. }))
+            .count(),
+        4
+    );
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::MarkSet { .. }))
+            .count(),
+        2
+    );
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::MarkCleared { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn colored_brick_stacks_pick_up_the_top_and_marks_accept_each_reference_color() {
+    let mut host = TestHost::new(5, 5, 5);
+    let source = r#"
+Programm
+    Hinlegen(gelb)
+    Hinlegen(grün)
+    Hinlegen(blau)
+    Aufheben(2)
+    MarkeSetzen(rot)
+    MarkeSetzen(grün)
+    MarkeSetzen(schwarz)
+    MarkeLöschen
+endeProgramm
+"#;
+
+    run(source, &mut host).expect("colored brick and mark operations should run");
+
+    assert_eq!(host.world.bricks_at(2, 1), &[Color::Yellow]);
+    assert_eq!(host.world.backpack_count(), None);
+    assert_eq!(host.world.mark_at(1, 1), None);
+    assert!(host.events.contains(&WorldEvent::BrickPickedUp {
+        position: Position { x: 2, y: 1, z: 2 },
+        color: Color::Blue,
+    }));
+    assert!(host.events.contains(&WorldEvent::BrickPickedUp {
+        position: Position { x: 2, y: 1, z: 1 },
+        color: Color::Green,
+    }));
+    assert!(host.events.contains(&WorldEvent::MarkSet {
+        position: Position { x: 1, y: 1, z: 0 },
+        color: Color::Red,
+    }));
+    assert!(host.events.contains(&WorldEvent::MarkSet {
+        position: Position { x: 1, y: 1, z: 0 },
+        color: Color::Green,
+    }));
+    assert!(host.events.contains(&WorldEvent::MarkSet {
+        position: Position { x: 1, y: 1, z: 0 },
+        color: Color::Black,
+    }));
+}
+
+#[test]
+fn built_in_conditions_cover_walls_bricks_marks_directions_and_backpack() {
+    let mut host = TestHost::new(5, 5, 5);
+    host.world
+        .set_robot(2, 2, Direction::East)
+        .expect("robot position is in bounds");
+    host.world
+        .set_bricks(3, 2, vec![Color::Red, Color::Blue])
+        .expect("colored brick stack is valid");
+    host.world
+        .set_mark(2, 2, Some(Color::Black))
+        .expect("black is a valid mark color");
+    host.world
+        .set_backpack(Some(2), Some(3))
+        .expect("finite backpack is valid");
+    let source = r#"
+Programm
+    wenn IstWand dann Ton endewenn
+    wenn NichtIstWand dann Ton endewenn
+    wenn IstZiegel dann Ton endewenn
+    wenn IstZiegel(2) dann Ton endewenn
+    wenn IstZiegel(1) dann Ton endewenn
+    wenn IstZiegel(rot) dann Ton endewenn
+    wenn IstZiegel(gelb) dann Ton endewenn
+    wenn NichtIstZiegel(gelb) dann Ton endewenn
+    wenn NichtIstZiegel(2) dann Ton endewenn
+    wenn IstMarke dann Ton endewenn
+    wenn IstMarke(schwarz) dann Ton endewenn
+    wenn NichtIstMarke(rot) dann Ton endewenn
+    wenn NichtIstMarke(schwarz) dann Ton endewenn
+    wenn IstNorden dann Ton endewenn
+    wenn NICHT IstNorden dann Ton endewenn
+    wenn IstOsten dann Ton endewenn
+    wenn IstSüden dann Ton endewenn
+    wenn IstWesten dann Ton endewenn
+    wenn IstVoll dann Ton endewenn
+    wenn NichtIstVoll dann Ton endewenn
+    wenn IstLeer dann Ton endewenn
+    wenn NichtIstLeer dann Ton endewenn
+    wenn HatZiegel dann Ton endewenn
+    wenn HatZiegel(2) dann Ton endewenn
+    wenn HatZiegel(1) dann Ton endewenn
+    wenn NichtHatZiegel(1) dann Ton endewenn
+endeProgramm
+"#;
+
+    run(source, &mut host).expect("built-in conditions should execute");
+
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        15
+    );
+}
+
+#[test]
+fn counted_pretest_posttest_and_infinite_loops_obey_their_exit_conditions() {
+    let mut host = TestHost::new(5, 5, 5);
+    let source = r#"
+wiederhole 2 mal Ton endewiederhole
+wiederhole solange NICHT IstWand Schritt endewiederhole
+"#;
+
+    run(source, &mut host).expect("counted and pre-test loops should execute");
+    assert_eq!(host.world.robot_position(), Position { x: 5, y: 1, z: 0 });
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        2
+    );
+
+    let mut while_host = TestHost::new(4, 4, 4);
+    run(
+        "wiederhole Hinlegen endewiederhole solange NICHT IstZiegel(3)",
+        &mut while_host,
+    )
+    .expect("post-test solange loop should execute through its first check");
+    assert_eq!(while_host.world.brick_count_at(2, 1), 3);
+
+    let mut until_host = TestHost::new(4, 4, 4);
+    run(
+        "wiederhole Hinlegen endewiederhole bis IstZiegel(2)",
+        &mut until_host,
+    )
+    .expect("post-test bis loop should stop when its condition becomes true");
+    assert_eq!(until_host.world.brick_count_at(2, 1), 2);
+
+    let mut forever_host = TestHost::new(2, 2, 2);
+    run(
+        "wiederhole immer Ton Beenden endewiederhole Ton",
+        &mut forever_host,
+    )
+    .expect("Beenden should stop an infinite loop");
+    assert_eq!(
+        forever_host
+            .events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        1
+    );
+    assert_eq!(forever_host.events.last(), Some(&WorldEvent::ProgramEnded));
+}
+
+#[test]
+fn recursive_instructions_condition_routines_parameters_and_speed_scope_work() {
+    let mut host = TestHost::new(5, 5, 5);
+    let source = r#"
+Anweisung Stapeln(Anzahl)
+    wenn NichtIstZiegel(Anzahl) dann
+        Hinlegen
+        Stapeln(Anzahl)
+    endewenn
+*Anweisung
+
+Bedingung Ziel(Anzahl)
+    wenn IstZiegel(Anzahl) dann
+        WAHR
+    sonst
+        FALSCH
+    endewenn
+*Bedingung
+
+Anweisung SchnellRoutine
+    Schnell
+*Methode
+
+Programm
+    sTaPeLn(3)
+    wenn zIeL(3) dann Ton sonst Beenden endewenn
+    sChNeLlRoUtInE()
+    Langsam
+*Programm
+"#;
+
+    run(source, &mut host).expect("routines and recursive calls should execute");
+
+    assert_eq!(host.world.brick_count_at(2, 1), 3);
+    assert!(
+        !host.world.is_fast(),
+        "a routine's speed change is scoped to that routine"
+    );
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        1
+    );
+    assert_eq!(
+        host.events
+            .iter()
+            .filter_map(|event| match event {
+                WorldEvent::SpeedChanged { fast } => Some(*fast),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        vec![true, false, false]
+    );
+}
+
+#[test]
+fn custom_conditions_can_call_instructions_and_starred_closers_and_comments_parse() {
+    let source = r#"
+{ A multiline
+  library-style comment. }
+Bedingung Ready
+    Schnell
+    Ton; WAHR; FALSCH; WAHR
+*Bedingung
+Programm
+    wiederhole 2 mal
+        wenn rEaDy dann Ton *Wenn
+    *Wiederhole
+*Programm
+"#;
+    let mut host = TestHost::new(3, 3, 3);
+
+    run(source, &mut host).expect("starred closers and condition side effects should work");
+
+    assert_eq!(
+        host.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        4
+    );
+    assert!(!host.world.is_fast());
+    assert_eq!(
+        host.events
+            .iter()
+            .filter_map(|event| match event {
+                WorldEvent::SpeedChanged { fast } => Some(*fast),
+                _ => None,
+            })
+            .collect::<Vec<_>>(),
+        vec![true, false, true, false]
+    );
+}
+
+struct MemoryResolver(HashMap<String, String>);
+
+impl SourceResolver for MemoryResolver {
+    fn resolve(&mut self, including: &str, requested: &str) -> Result<SourceFile, String> {
+        self.0
+            .get(requested)
+            .cloned()
+            .map(|contents| SourceFile {
+                identifier: format!("{including}/{requested}"),
+                contents,
+            })
+            .ok_or_else(|| format!("missing test library: {requested}"))
+    }
+}
+
+#[test]
+fn imports_merge_instruction_and_condition_libraries_and_report_resolution_errors() {
+    let mut resolver = MemoryResolver(HashMap::from([(
+        "library.karol".to_owned(),
+        r#"
+Anweisung Zwei
+    Hinlegen(2)
+*Anweisung
+Bedingung MehrAlsEins
+    wenn IstZiegel(2) dann WAHR sonst FALSCH endewenn
+*Bedingung
+"#
+        .to_owned(),
+    )]));
+    let mut host = TestHost::new(4, 4, 4);
+    let source = r#"
+Einfügen "library.karol"
+*Einfügen
+Programm
+    Zwei
+    wenn MehrAlsEins dann Ton endewenn
+endeProgramm
+"#;
+
+    run_with_resolver(source, "main.karol", &mut resolver, &mut host)
+        .expect("imported instruction and condition should resolve");
+    assert_eq!(host.world.brick_count_at(2, 1), 2);
+    assert!(host.events.contains(&WorldEvent::Tone));
+
+    let mut missing = MemoryResolver(HashMap::new());
+    assert!(matches!(
+        parse_with_resolver("Einfügen missing.karol endeEinfügen", "main.karol", &mut missing),
+        Err(diagnostics) if diagnostics.iter().any(|diagnostic| diagnostic.message.contains("missing test library"))
+    ));
+}
+
+#[test]
+fn filesystem_imports_resolve_relative_to_the_including_source() {
+    let nonce = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .expect("system clock is after the Unix epoch")
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!(
+        "potoo-robot-karol-resolver-{}-{nonce}",
+        std::process::id()
+    ));
+    let library_dir = root.join("libraries");
+    fs::create_dir_all(&library_dir).expect("temporary library directory should be created");
+    fs::write(
+        library_dir.join("routines.karol"),
+        "Anweisung GoTwo\n    Schritt(2)\n*Anweisung\n",
+    )
+    .expect("temporary library should be written");
+    let source_path = root.join("main.karol");
+    let source = r#"
+Einfügen "libraries/routines.karol" endeEinfügen
+Programm
+    GoTwo
+endeProgramm
+"#;
+    let mut resolver = FilesystemResolver;
+    let mut host = TestHost::new(5, 5, 5);
+
+    let result = run_with_resolver(
+        source,
+        source_path.to_str().expect("temporary path is valid UTF-8"),
+        &mut resolver,
+        &mut host,
+    );
+    fs::remove_dir_all(&root).expect("temporary source tree should be removed");
+    result.expect("relative library import should resolve and run");
+
+    assert_eq!(host.world.robot_position(), Position { x: 3, y: 1, z: 0 });
+}
+
+#[test]
+fn wall_conditions_include_walls_cuboids_and_unclimbable_brick_stacks() {
+    let mut interior_wall = World::new(5, 5, 5).expect("valid world");
+    interior_wall
+        .set_robot(2, 2, Direction::East)
+        .expect("robot position is in bounds");
+    interior_wall
+        .add_wall(2, 2, Direction::East)
+        .expect("interior wall is valid");
+
+    let mut cuboid = World::new(5, 5, 5).expect("valid world");
+    cuboid
+        .set_robot(2, 2, Direction::East)
+        .expect("robot position is in bounds");
+    cuboid
+        .set_cuboid(3, 2, true)
+        .expect("cuboid can occupy the next cell");
+
+    let mut high_stack = World::new(5, 5, 5).expect("valid world");
+    high_stack
+        .set_robot(2, 2, Direction::East)
+        .expect("robot position is in bounds");
+    high_stack
+        .set_bricks(3, 2, vec![Color::Red, Color::Blue])
+        .expect("stack is valid");
+
+    for world in [interior_wall, cuboid, high_stack] {
+        let mut host = TestHost {
+            world,
+            events: Vec::new(),
+        };
+        run(
+            "wenn IstWand dann Ton sonst Beenden endewenn\nwenn NichtIstWand dann Ton endewenn",
+            &mut host,
+        )
+        .expect("wall conditions should prevent a step and allow Beenden");
+        assert_eq!(host.events, vec![WorldEvent::Tone]);
+    }
+}
+
+#[test]
+fn three_dimensional_world_handles_jump_height_walls_cuboids_and_invalid_states() {
+    let mut world = World::new(5, 5, 5).expect("valid dimensions");
+    assert!(World::new(0, 5, 5).is_err());
+    assert!(World::new(1001, 1000, 1).is_err());
+    world
+        .set_bricks(2, 1, vec![Color::Red, Color::Blue])
+        .expect("stack fits the world height");
+    assert!(
+        world.front_is_wall(),
+        "two-level climb is blocked by the default jump limit"
+    );
+    world.set_maximum_jump_height(2);
+    assert!(!world.front_is_wall());
+    let mut host = TestHost {
+        world,
+        events: Vec::new(),
+    };
+    run("Schritt", &mut host).expect("configured two-level jump should succeed");
+    assert_eq!(host.world.robot_position(), Position { x: 2, y: 1, z: 2 });
+    host.world
+        .add_wall(2, 1, Direction::East)
+        .expect("interior wall is valid");
+    assert!(host.world.front_is_wall());
+    assert!(run("Schritt", &mut host).is_err());
+    assert_eq!(host.world.robot_position(), Position { x: 2, y: 1, z: 2 });
+
+    host.world
+        .set_cuboid(4, 1, true)
+        .expect("unoccupied cell can contain a cuboid");
+    assert!(host.world.has_cuboid(4, 1));
+    assert!(host.world.set_robot(4, 1, Direction::West).is_err());
+    assert!(host.world.set_bricks(4, 1, vec![Color::Red]).is_err());
+    assert!(host.world.set_bricks(5, 5, vec![Color::Red; 6]).is_err());
+    assert!(host.world.set_bricks(5, 5, vec![Color::Black]).is_err());
+}
+
+#[test]
+fn monitored_inventory_enforces_supply_capacity_and_condition_availability() {
+    let mut host = TestHost::new(4, 4, 4);
+    host.world
+        .set_backpack(Some(1), Some(1))
+        .expect("tracked one-brick backpack");
+    run("Hinlegen", &mut host).expect("one available brick can be placed");
+    assert_eq!(host.world.backpack_count(), Some(0));
+    assert!(
+        run("Hinlegen", &mut host).is_err(),
+        "empty bag cannot place another brick"
+    );
+    assert_eq!(host.world.brick_count_at(2, 1), 1);
+
+    let mut full = TestHost::new(4, 4, 4);
+    full.world
+        .set_backpack(Some(1), Some(1))
+        .expect("tracked full backpack");
+    full.world
+        .set_bricks(2, 1, vec![Color::Green])
+        .expect("initial stack is valid");
+    assert!(
+        run("Aufheben", &mut full).is_err(),
+        "full bag rejects pickup"
+    );
+    assert_eq!(
+        full.world.bricks_at(2, 1),
+        &[Color::Green],
+        "failed pickup preserves the stack"
+    );
+    assert_eq!(full.world.backpack_count(), Some(1));
+
+    let mut unmonitored = TestHost::new(4, 4, 4);
+    unmonitored.world.set_backpack_monitoring(false);
+    unmonitored
+        .world
+        .set_backpack(Some(0), Some(0))
+        .expect("zero capacity is valid");
+    run("Hinlegen", &mut unmonitored).expect("unmonitored brick handling is unlimited");
+    assert!(matches!(
+        run("wenn IstVoll dann Ton endewenn", &mut unmonitored),
+        Err(RunError::Runtime(_))
+    ));
+
+    let mut full_capacity = World::new(2, 2, 2).expect("valid world");
+    assert!(full_capacity.set_backpack(None, Some(1)).is_err());
+    assert!(full_capacity.set_backpack(Some(2), Some(1)).is_err());
+}
+
+#[test]
+fn backpack_conditions_distinguish_empty_nonempty_full_and_available_capacity() {
+    let source = r#"
+Programm
+    wenn IstVoll dann Ton endewenn
+    wenn NichtIstVoll dann Ton endewenn
+    wenn IstLeer dann Ton endewenn
+    wenn NichtIstLeer dann Ton endewenn
+    wenn HatZiegel dann Ton endewenn
+    wenn HatZiegel(0) dann Ton endewenn
+    wenn HatZiegel(1) dann Ton endewenn
+endeProgramm
+"#;
+
+    let mut empty = TestHost::new(3, 3, 3);
+    empty
+        .world
+        .set_backpack(Some(0), Some(1))
+        .expect("empty monitored backpack is valid");
+    run(source, &mut empty).expect("empty backpack conditions should evaluate");
+    assert_eq!(
+        empty
+            .events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        3
+    );
+
+    let mut full = TestHost::new(3, 3, 3);
+    full.world
+        .set_backpack(Some(1), Some(1))
+        .expect("full monitored backpack is valid");
+    run(source, &mut full).expect("full backpack conditions should evaluate");
+    assert_eq!(
+        full.events
+            .iter()
+            .filter(|event| matches!(event, WorldEvent::Tone))
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn syntax_errors_overflow_and_invalid_loop_counts_are_reported() {
+    assert!(
+        parse("wenn Wahr Ton endewenn").is_err(),
+        "missing dann is a syntax error"
+    );
+    assert!(
+        parse("wiederhole Ton endewiederhole").is_err(),
+        "bare post-test loop needs a condition"
+    );
+    assert!(
+        parse("Anweisung kaputt kaputt").is_err(),
+        "routine definitions need an end marker"
+    );
+
+    let mut host = TestHost::new(4, 4, 4);
+    assert!(matches!(
+        run("Hinlegen(-1)", &mut host),
+        Err(RunError::Runtime(_))
+    ));
+    assert!(matches!(
+        run("Hinlegen(1 / 0)", &mut host),
+        Err(RunError::Runtime(_))
+    ));
+    assert!(matches!(
+        run("wenn IstWand(1) dann Ton endewenn", &mut host),
+        Err(RunError::Runtime(_))
+    ));
+    assert!(matches!(
+        run("Hinlegen(9223372036854775807 + 1)", &mut host),
+        Err(RunError::Runtime(_))
+    ));
+}
