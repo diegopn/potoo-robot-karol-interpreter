@@ -2,40 +2,84 @@
   <img src="https://diegopn.github.io/potoo-site/src/assets/images/language-interpreter-icon.svg?v=1c651ca7" alt="Potoo IDE language interpreter icon" width="120" />
 </p>
 
-<h1 align="center">Robot Karol Interpreter Scaffold</h1>
+<h1 align="center">Robot Karol Interpreter</h1>
 
-<p align="center">A minimal Rust scaffold concerning Robot Karol, a German educational programming environment.</p>
+<p align="center">An independent Rust library and command-line runner for the Robot Karol educational programming language.</p>
 
 <p align="center">
-  <a href="https://diegopn.github.io/potoo-site/manual/robot-karol/">Website</a> ·
-  <a href="https://diegopn.github.io/potoo-site/manual/robot-karol/">User manual</a>
+  <a href="https://github.com/diegopn/potoo-robot-karol-interpreter/releases">Releases</a> ·
+  <a href="https://mebis.bycs.de/assets/dsc/posts/15ab2c3c-3dd3-4630-bc56-4baba4252cdc/2-2015-05-karol30handbuch.pdf">Official Robot Karol 3.0 handbook</a> ·
+  <a href="https://diegopn.github.io/potoo-site/manual/robot-karol/">Project manual</a>
 </p>
 
 <p align="center">
   <a href="https://www.rust-lang.org/"><img alt="Rust" src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white"></a>
   <a href="https://doc.rust-lang.org/cargo/"><img alt="Cargo" src="https://img.shields.io/badge/Cargo-DEA584?style=for-the-badge&logo=rust&logoColor=white"></a>
+  <img alt="Rust library" src="https://img.shields.io/badge/Rust_library-4A86CF?style=for-the-badge">
+  <img alt="CLI" src="https://img.shields.io/badge/CLI-6A4C93?style=for-the-badge">
 </p>
 
-This Rust package is part of the Potoo IDE ecosystem and is separate from the desktop interface. Compatibility with the IDE has not been implemented or verified.
+Robot Karol is a German educational programming language with a three-dimensional brick world. This crate implements the language described in the Robot Karol 3.0 handbook. It is a standalone library and command-line runner; compatibility with Potoo IDE has not been implemented or verified.
 
-Robot Karol is a German educational programming environment distinct from Karel the Robot.
+## Language reference
 
-## Status
+### Instructions
 
-This candidate is under evaluation. The repository contains only a minimal Rust crate skeleton. It does not implement a language, notation, or environment, and provides no runnable CLI or language tests. No prebuilt release is available.
+The built-in instructions are `Schritt` and `Schritt(Anzahl)`, `LinksDrehen`, `RechtsDrehen`, `Hinlegen`, `Hinlegen(Anzahl)`, `Hinlegen(Farbe)`, `Aufheben`, `Aufheben(Anzahl)`, `MarkeSetzen`, `MarkeSetzen(Farbe)`, `MarkeLöschen`, `Warten`, `Warten(Anzahl)`, `Ton`, `Beenden`, `Schnell`, and `Langsam`. `Warten` without a parameter waits one second; its parameter is a number of milliseconds. `Schnell` switches to fast execution and `Langsam` restores normal execution; a routine restores its caller's speed when it returns. Bricks may be red, yellow, blue, or green. Marks may be red, yellow, blue, green, or black.
 
-## Build the scaffold
+Programs can define recursive `Anweisung` routines, using `Methode` as an alias, and `Bedingung` routines. Routine parameters are integer values. A condition routine can set its result with `WAHR` or `FALSCH`; it may also call instructions and other conditions.
 
-Install Rust 1.93 or later. From the repository root, run:
+### Conditions
+
+The built-in conditions are `IstWand` and `NichtIstWand`; `IstZiegel`, `IstZiegel(Anzahl)`, `IstZiegel(Farbe)`, `NichtIstZiegel`, `NichtIstZiegel(Anzahl)`, and `NichtIstZiegel(Farbe)`; `IstMarke`, `IstMarke(Farbe)`, `NichtIstMarke`, and `NichtIstMarke(Farbe)`; `IstSüden`, `IstNorden`, `IstWesten`, and `IstOsten`; `IstVoll`, `NichtIstVoll`, `IstLeer`, `NichtIstLeer`, `HatZiegel`, and `HatZiegel(Anzahl)`. Backpack monitoring enables both these conditions and finite inventory checks; with monitoring disabled, brick handling is unbounded and backpack conditions report a runtime error.
+
+### Control flow and source format
+
+The language includes one- and two-branch `wenn [nicht] ... dann ... [sonst ...] endewenn` conditions; `wiederhole Anzahl mal` counted loops; `wiederhole solange [nicht] ... endewiederhole` pre-test loops; post-test `wiederhole ... endewiederhole solange [nicht] ...` and `... bis [nicht] ...` loops; and `wiederhole immer ... endewiederhole` infinite loops. The compatible `*wenn`, `*wiederhole`, `*Anweisung`, `*Methode`, `*Bedingung`, `*Programm`, and `*Einfügen` closing forms are accepted.
+
+`Anweisung` and `Bedingung` definitions may use recursive calls and integer parameters. Source keywords and names are case-insensitive, and identifiers may contain German letters, digits, and underscores. Statements can be separated by whitespace, newlines, or semicolons. Brace comments can span multiple lines. Programs may use the optional `Programm ... endeProgramm` wrapper. `Karol.Schritt()` object notation and empty parentheses on calls are supported.
+
+`Einfügen` imports routine libraries. `parse_with_resolver` and `run_with_resolver` use a caller-provided resolver; `FilesystemResolver` loads paths relative to the including source file. Imported libraries may define instructions and conditions.
+
+## World model
+
+The world has configurable width, length, and height, outer walls, optional interior walls, cuboids, colored brick stacks, and colored marks. It tracks Karol's position, direction, maximum jump height, and backpack. Coordinates are one-based; north increases `y`, east increases `x`. Karol begins at `(1, 1)` facing east in a default 10 by 10 by 10 world. The default backpack has an unlimited supply of bricks. A finite backpack count and capacity can be set through the world API or CLI.
+
+A stack can reach the world's height. A step changes Karol's height to match the next cell when the height difference is within the configured jump limit. Cuboids and walls block movement. The program can place or remove bricks and marks; cuboids are part of the initial world and cannot be changed by program instructions. When Karol picks up a mixed-color stack, it removes the top brick.
+
+## Use as a library
+
+The crate exposes `parse`, `parse_with_resolver`, `execute`, `run`, and `run_with_resolver`. `World` is the mutable environment. Implement `Host` to receive movement, turns, brick and mark changes, wait requests, tone requests, speed changes, and program termination. An embedding application can render or animate each event and choose how to handle waiting and sound.
+
+## Command-line runner
+
+Pass a UTF-8 source file to `potoo-robot-karol`:
+
+    potoo-robot-karol program.karol
+
+The CLI loads `Einfügen` paths relative to the source file, performs the requested waits, emits a terminal bell for `Ton`, and prints Karol's final position, backpack, bricks, marks, and cuboids. Options configure world dimensions, robot position and direction, maximum jump height, backpack count and capacity, backpack monitoring, brick stacks, marks, cuboids, and walls. A capacity without an initial count starts with an empty backpack; `--no-backpack-monitor` disables finite-bag checks and backpack conditions.
+
+## Limits
+
+Worlds are limited to one million cells. Parsing and library imports are limited to 256 nested levels; expression nesting and routine calls are also limited to 256. Execution is capped at one million statements, primitive operations, and loop iterations. These limits prevent unbounded parsing and execution; they do not isolate host callbacks or long `Warten` durations.
+
+## Development
+
+Use Rust 1.93 or later. From the repository root, run:
 
 ```sh
 cargo fmt --all -- --check
 cargo check --locked
+cargo test --locked
 ```
+
+## Prebuilt binaries
+
+Tagged releases publish command-line archives for Linux x86_64, Windows x86_64, Intel macOS x86_64, and Apple silicon macOS arm64. Unix downloads are `.tar.gz` files; Windows downloads are `.zip` files. Each archive contains the interpreter executable and its license. Verify downloads with the `SHA256SUMS` file attached to each [GitHub Release](https://github.com/diegopn/potoo-robot-karol-interpreter/releases).
 
 ## Support
 
-If this project is useful to you, you can support its continued development:
+If this interpreter is useful to you, you can support its continued development:
 
 <p align="left">
   <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>

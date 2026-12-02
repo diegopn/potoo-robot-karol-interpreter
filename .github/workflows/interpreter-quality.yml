@@ -1,0 +1,17 @@
+name: Interpreter quality
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    uses: diegopn/potoo-interpreter-quality-suite/.github/workflows/reusable-profile.yml@32f923168cd42d4f5fc13097259f751d22eef4c2
+    with:
+      profile: robot-karol
+      suite_ref: 32f923168cd42d4f5fc13097259f751d22eef4c2
