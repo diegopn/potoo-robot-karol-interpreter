@@ -19,6 +19,17 @@
   <img alt="CLI" src="https://img.shields.io/badge/CLI-6A4C93?style=for-the-badge">
 </p>
 
+Teach robot algorithms in the documented Robot Karol 3.0 brick world.
+
+**Key features**
+
+- Use movement, turns, bricks, marks, colors, and world conditions.
+- Write conditionals, counted and conditional loops, routines, and recursive calls.
+- Import reusable routines with the documented Einfügen mechanism.
+- Configure a three-dimensional world, walls, objects, and backpack through the API or CLI.
+- Embed movement and drawing events through the public World and Host APIs.
+
+
 Robot Karol is a German educational programming language with a three-dimensional brick world. This crate implements the language described in the Robot Karol 3.0 handbook. It is a standalone library and command-line runner; compatibility with Potoo IDE has not been implemented or verified.
 
 ## Language reference
