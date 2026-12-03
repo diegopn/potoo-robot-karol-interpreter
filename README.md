@@ -19,6 +19,17 @@
   <img alt="CLI" src="https://img.shields.io/badge/CLI-6A4C93?style=for-the-badge">
 </p>
 
+Teach robot algorithms in the documented Robot Karol 3.0 brick world.
+
+**Key features**
+
+- Use movement, turns, bricks, marks, colors, and world conditions.
+- Write conditionals, counted and conditional loops, routines, and recursive calls.
+- Import reusable routines with the documented Einfügen mechanism.
+- Configure a three-dimensional world, walls, objects, and backpack through the API or CLI.
+- Embed movement and drawing events through the public World and Host APIs.
+
+
 Robot Karol is a German educational programming language with a three-dimensional brick world. This crate implements the language described in the Robot Karol 3.0 handbook. It is a standalone library and command-line runner; compatibility with Potoo IDE has not been implemented or verified.
 
 ## Language reference
@@ -170,17 +181,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Use `run_with_resolver` for source that contains `Einfügen`; `FilesystemResolver` resolves paths relative to the including file. Implement `Host` to observe world events or customize how an embedding application handles waiting and sound.
 
-## DOI and citation
+## License
 
-No DOI is listed for this release. Until one is assigned, cite the versioned [GitHub release](https://github.com/diegopn/potoo-robot-karol-interpreter/releases/tag/v0.1.0).
-
-Suggested reference (ABNT NBR 6023:2018):
-
-> NASCIMENTO, Diego Pereira do. *Robot Karol interpreter v0.1.0*. 2026. Programa de computador. Disponível em: https://github.com/diegopn/potoo-robot-karol-interpreter/releases/tag/v0.1.0. Acesso em: 2 dez. 2026.
+This project is licensed under [GPL-3.0-or-later](LICENSE).
 
 ## Support
 
-If this interpreter is useful to you, you can support its continued development:
+If this interpreter is useful in your work, you can support its continued development:
 
 <p align="left">
   <a href="https://github.com/sponsors/diegopn"><img alt="Become a sponsor" src="https://img.shields.io/badge/Become_a_sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white"></a>
@@ -188,7 +195,14 @@ If this interpreter is useful to you, you can support its continued development:
 
 ## Project policies
 
-- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-- [GPL-3.0-or-later license](LICENSE)
+- [Security Policy](SECURITY.md)
+
+## DOI and citation
+
+No Figshare DOI is assigned for this project. Use the repository's [main branch](https://github.com/diegopn/potoo-robot-karol-interpreter/tree/main) as the source.
+
+Suggested reference (ABNT NBR 6023:2018):
+
+> NASCIMENTO, Diego Pereira do. *Robot Karol Interpreter*. 2026. Programa de computador. Disponível em: https://github.com/diegopn/potoo-robot-karol-interpreter/tree/main. Acesso em: 3 dez. 2026.
