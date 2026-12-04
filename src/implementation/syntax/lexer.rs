@@ -26,12 +26,15 @@ struct Token {
 }
 
 fn lex(source: &str, source_name: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
+    let source_len = source.len();
+    let trailing_spaces = source.len() - source.trim_end_matches(' ').len();
+    let scan_source = &source[..source.len() - trailing_spaces];
     let mut tokens = Vec::new();
     let mut diagnostics = Vec::new();
     let mut offset = 0;
     let mut line = 1;
     let mut column = 1;
-    let mut chars = source.char_indices().peekable();
+    let mut chars = scan_source.char_indices().peekable();
     while let Some((start, ch)) = chars.next() {
         let span = Span {
             source: source_name.to_owned(),
@@ -260,6 +263,7 @@ fn lex(source: &str, source_name: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
         offset = end;
     }
     let _ = offset;
+    column += trailing_spaces;
     tokens.push(Token {
         kind: TokenKind::End,
         span: Span {
@@ -267,8 +271,8 @@ fn lex(source: &str, source_name: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             line,
             column,
         },
-        start: source.len(),
-        end: source.len(),
+        start: source_len,
+        end: source_len,
     });
     if diagnostics.is_empty() {
         Ok(tokens)
