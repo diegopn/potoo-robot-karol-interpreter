@@ -9,6 +9,9 @@ homepage = "https://diegopn.github.io/potoo-site/manual/robot-karol/"
 readme = "README.md"
 description = "An independent Rust interpreter library and command-line runner for Robot Karol programs."
 
+[profile.release]
+strip = "symbols"
+
 [lib]
 name = "potoo_robot_karol_interpreter"
 path = "src/lib.rs"

@@ -1,5 +1,7 @@
+use super::super::{Diagnostic, Span};
+
 #[derive(Clone, Debug)]
-enum TokenKind {
+pub(in crate::implementation) enum TokenKind {
     Word(String),
     Integer(i64),
     String(String),
@@ -18,14 +20,17 @@ enum TokenKind {
 }
 
 #[derive(Clone, Debug)]
-struct Token {
-    kind: TokenKind,
-    span: Span,
-    start: usize,
-    end: usize,
+pub(in crate::implementation) struct Token {
+    pub(in crate::implementation) kind: TokenKind,
+    pub(in crate::implementation) span: Span,
+    pub(in crate::implementation) start: usize,
+    pub(in crate::implementation) end: usize,
 }
 
-fn lex(source: &str, source_name: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
+pub(in crate::implementation) fn lex(
+    source: &str,
+    source_name: &str,
+) -> Result<Vec<Token>, Vec<Diagnostic>> {
     let source_len = source.len();
     let trailing_spaces = source.len() - source.trim_end_matches(' ').len();
     let scan_source = &source[..source.len() - trailing_spaces];

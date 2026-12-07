@@ -1,5 +1,7 @@
+use super::super::{Color, Span};
+
 #[derive(Clone, Debug)]
-enum NumericExpression {
+pub(in crate::implementation) enum NumericExpression {
     Literal(i64, Span),
     Variable(String, Span),
     UnaryMinus(Box<NumericExpression>, Span),
@@ -12,7 +14,7 @@ enum NumericExpression {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum NumericOperator {
+pub(in crate::implementation) enum NumericOperator {
     Add,
     Subtract,
     Multiply,
@@ -21,7 +23,7 @@ enum NumericOperator {
 }
 
 impl NumericExpression {
-    fn span(&self) -> &Span {
+    pub(in crate::implementation) fn span(&self) -> &Span {
         match self {
             Self::Literal(_, span)
             | Self::Variable(_, span)
@@ -32,21 +34,21 @@ impl NumericExpression {
 }
 
 #[derive(Clone, Debug)]
-enum Argument {
+pub(in crate::implementation) enum Argument {
     Number(NumericExpression),
     Color(Color, Span),
 }
 
 #[derive(Clone, Debug)]
-struct ConditionCall {
-    name: String,
-    arguments: Vec<Argument>,
-    negate: bool,
-    span: Span,
+pub(in crate::implementation) struct ConditionCall {
+    pub(in crate::implementation) name: String,
+    pub(in crate::implementation) arguments: Vec<Argument>,
+    pub(in crate::implementation) negate: bool,
+    pub(in crate::implementation) span: Span,
 }
 
 #[derive(Clone, Debug)]
-enum Statement {
+pub(in crate::implementation) enum Statement {
     Call {
         name: String,
         arguments: Vec<Argument>,
@@ -74,7 +76,7 @@ enum Statement {
 }
 
 #[derive(Clone, Debug)]
-enum RepeatMode {
+pub(in crate::implementation) enum RepeatMode {
     Counted(NumericExpression),
     While(ConditionCall),
     PostWhile(ConditionCall),
@@ -83,7 +85,7 @@ enum RepeatMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RoutineKind {
+pub(in crate::implementation) enum RoutineKind {
     Instruction,
     Condition,
 }

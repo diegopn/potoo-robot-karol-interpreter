@@ -521,6 +521,49 @@ fn three_dimensional_world_handles_jump_height_walls_cuboids_and_invalid_states(
 }
 
 #[test]
+fn borrowed_world_iterators_keep_sorted_order_and_stack_contents() {
+    let mut world = World::new(4, 4, 4).expect("valid world");
+    world
+        .set_bricks(3, 1, vec![Color::Red, Color::Blue])
+        .expect("stack is valid");
+    world
+        .set_bricks(2, 1, vec![Color::Yellow])
+        .expect("stack is valid");
+    world
+        .set_bricks(1, 2, vec![Color::Green])
+        .expect("stack is valid");
+    world
+        .set_mark(4, 3, Some(Color::Blue))
+        .expect("mark is in bounds");
+    world
+        .set_mark(2, 1, Some(Color::Yellow))
+        .expect("mark is in bounds");
+    world.set_cuboid(1, 4, true).expect("cuboid is valid");
+    world.set_cuboid(4, 1, true).expect("cuboid is valid");
+
+    let stacks = world
+        .brick_stacks_iter()
+        .map(|(x, y, colors)| ((x, y), colors.to_vec()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        stacks,
+        vec![
+            ((2, 1), vec![Color::Yellow]),
+            ((3, 1), vec![Color::Red, Color::Blue]),
+            ((1, 2), vec![Color::Green]),
+        ]
+    );
+    assert_eq!(
+        world.marks_iter().collect::<Vec<_>>(),
+        vec![(2, 1, Color::Yellow), (4, 3, Color::Blue)]
+    );
+    assert_eq!(
+        world.cuboids_iter().collect::<Vec<_>>(),
+        vec![(4, 1), (1, 4)]
+    );
+}
+
+#[test]
 fn monitored_inventory_enforces_supply_capacity_and_condition_availability() {
     let mut host = TestHost::new(4, 4, 4);
     host.world

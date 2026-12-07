@@ -1,6 +1,12 @@
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    path::Path,
+};
+
+use super::canonical;
+
 const MAX_WORLD_CELLS: u64 = 1_000_000;
-const MAX_NESTING: usize = 256;
-const MAX_STEPS: u64 = 1_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -191,17 +197,17 @@ pub struct World {
     width: u32,
     length: u32,
     height: u32,
-    robot: Position,
-    direction: Direction,
+    pub(in crate::implementation) robot: Position,
+    pub(in crate::implementation) direction: Direction,
     maximum_jump_height: u32,
     bricks: HashMap<(u32, u32), Vec<Color>>,
-    marks: HashMap<(u32, u32), Color>,
+    pub(in crate::implementation) marks: HashMap<(u32, u32), Color>,
     cuboids: HashSet<(u32, u32)>,
     walls: HashSet<((u32, u32), Direction)>,
-    backpack: Option<u64>,
-    backpack_capacity: Option<u64>,
-    backpack_monitoring: bool,
-    fast: bool,
+    pub(in crate::implementation) backpack: Option<u64>,
+    pub(in crate::implementation) backpack_capacity: Option<u64>,
+    pub(in crate::implementation) backpack_monitoring: bool,
+    pub(in crate::implementation) fast: bool,
 }
 
 impl World {
@@ -295,29 +301,51 @@ impl World {
     }
 
     pub fn brick_stacks(&self) -> Vec<(u32, u32, Vec<Color>)> {
-        let mut stacks = self
-            .bricks
-            .iter()
-            .map(|(&(x, y), colors)| (x, y, colors.clone()))
-            .collect::<Vec<_>>();
-        stacks.sort_by_key(|(x, y, _)| (*y, *x));
-        stacks
+        self.brick_stacks_iter()
+            .map(|(x, y, colors)| (x, y, colors.to_vec()))
+            .collect()
+    }
+
+    /// Iterates brick stacks in stable order without cloning their contents.
+    pub fn brick_stacks_iter(&self) -> impl Iterator<Item = (u32, u32, &[Color])> + '_ {
+        let mut positions = self.bricks.keys().copied().collect::<Vec<_>>();
+        positions.sort_by_key(|(x, y)| (*y, *x));
+        positions.into_iter().map(move |(x, y)| {
+            let colors = self
+                .bricks
+                .get(&(x, y))
+                .expect("sorted brick position came from this world");
+            (x, y, colors.as_slice())
+        })
     }
 
     pub fn marks(&self) -> Vec<(u32, u32, Color)> {
-        let mut marks = self
-            .marks
-            .iter()
-            .map(|(&(x, y), color)| (x, y, *color))
-            .collect::<Vec<_>>();
-        marks.sort_by_key(|(x, y, _)| (*y, *x));
-        marks
+        self.marks_iter().collect()
+    }
+
+    /// Iterates marks in stable order without copying an intermediate snapshot.
+    pub fn marks_iter(&self) -> impl Iterator<Item = (u32, u32, Color)> + '_ {
+        let mut positions = self.marks.keys().copied().collect::<Vec<_>>();
+        positions.sort_by_key(|(x, y)| (*y, *x));
+        positions.into_iter().map(move |(x, y)| {
+            let color = self
+                .marks
+                .get(&(x, y))
+                .copied()
+                .expect("sorted mark position came from this world");
+            (x, y, color)
+        })
     }
 
     pub fn cuboids(&self) -> Vec<(u32, u32)> {
-        let mut cuboids = self.cuboids.iter().copied().collect::<Vec<_>>();
-        cuboids.sort_by_key(|(x, y)| (*y, *x));
-        cuboids
+        self.cuboids_iter().collect()
+    }
+
+    /// Iterates cuboids in stable order without copying an intermediate snapshot.
+    pub fn cuboids_iter(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        let mut positions = self.cuboids.iter().copied().collect::<Vec<_>>();
+        positions.sort_by_key(|(x, y)| (*y, *x));
+        positions.into_iter()
     }
 
     pub fn set_robot(&mut self, x: u32, y: u32, direction: Direction) -> Result<(), WorldError> {
@@ -444,7 +472,7 @@ impl World {
         self.robot.z.abs_diff(target_height) > self.maximum_jump_height
     }
 
-    fn front_cell(&self) -> Option<(u32, u32)> {
+    pub(in crate::implementation) fn front_cell(&self) -> Option<(u32, u32)> {
         let (x, y) = self.neighbor_xy(self.robot.x, self.robot.y, self.direction)?;
         if !self.contains(x, y)
             || self.cuboids.contains(&(x, y))
@@ -481,7 +509,9 @@ impl World {
         }
     }
 
-    fn move_forward(&mut self) -> Result<(Position, Position), String> {
+    pub(in crate::implementation) fn move_forward(
+        &mut self,
+    ) -> Result<(Position, Position), String> {
         if self.front_is_wall() {
             return Err(
                 "Karol cannot step forward: a wall, cuboid, or excessive height blocks the way"
@@ -500,7 +530,10 @@ impl World {
         Ok((from, self.robot))
     }
 
-    fn place_brick(&mut self, color: Color) -> Result<Position, String> {
+    pub(in crate::implementation) fn place_brick(
+        &mut self,
+        color: Color,
+    ) -> Result<Position, String> {
         let (x, y) = self
             .neighbor_xy(self.robot.x, self.robot.y, self.direction)
             .ok_or_else(|| "Karol cannot place a brick beyond the world boundary".to_owned())?;
@@ -531,7 +564,7 @@ impl World {
         })
     }
 
-    fn pick_up_brick(&mut self) -> Result<(Position, Color), String> {
+    pub(in crate::implementation) fn pick_up_brick(&mut self) -> Result<(Position, Color), String> {
         let (x, y) = self
             .neighbor_xy(self.robot.x, self.robot.y, self.direction)
             .ok_or_else(|| "Karol cannot pick up a brick beyond the world boundary".to_owned())?;
