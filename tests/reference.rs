@@ -36,6 +36,44 @@ impl Host for TestHost {
 }
 
 #[test]
+fn direction_rotation_and_localized_names_keep_their_orientation() {
+    let cycle = [
+        Direction::North,
+        Direction::East,
+        Direction::South,
+        Direction::West,
+    ];
+
+    for (index, direction) in cycle.iter().copied().enumerate() {
+        assert_eq!(direction.right(), cycle[(index + 1) % cycle.len()]);
+        assert_eq!(
+            direction.left(),
+            cycle[(index + cycle.len() - 1) % cycle.len()]
+        );
+        assert_eq!(direction.opposite(), cycle[(index + 2) % cycle.len()]);
+    }
+    assert_eq!(Direction::from_name("Norden"), Some(Direction::North));
+    assert_eq!(Direction::from_name("Süden"), Some(Direction::South));
+    assert_eq!(Color::from_name("Grün"), Some(Color::Green));
+    assert_eq!(Color::Green.name(), "grün");
+}
+
+#[test]
+fn rejected_world_mutations_leave_robot_and_bricks_unchanged() {
+    let mut world = World::new(3, 3, 2).expect("valid dimensions");
+    world
+        .set_bricks(2, 1, vec![Color::Blue])
+        .expect("a one-brick stack fits the cell");
+    let position = world.robot_position();
+    let bricks = world.bricks_at(2, 1).to_vec();
+
+    assert!(world.set_robot(4, 1, Direction::North).is_err());
+    assert!(world.set_bricks(2, 1, vec![Color::Red; 3]).is_err());
+    assert_eq!(world.robot_position(), position);
+    assert_eq!(world.bricks_at(2, 1), bricks);
+}
+
+#[test]
 fn instructions_world_changes_events_and_termination_follow_the_reference() {
     let mut host = TestHost::new(6, 6, 5);
     let source = r#"

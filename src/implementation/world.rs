@@ -4,165 +4,17 @@ use std::{
     path::Path,
 };
 
-use super::canonical;
+mod types;
+
+pub use types::{Color, Direction};
 
 const MAX_WORLD_CELLS: u64 = 1_000_000;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Span {
-    pub source: String,
-    pub line: usize,
-    pub column: usize,
-}
-
-impl Default for Span {
-    fn default() -> Self {
-        Self {
-            source: "<source>".to_owned(),
-            line: 1,
-            column: 1,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Diagnostic {
-    pub span: Span,
-    pub message: String,
-}
-
-impl fmt::Display for Diagnostic {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{}:{}:{}: {}",
-            self.span.source, self.span.line, self.span.column, self.message
-        )
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RuntimeError {
-    pub span: Span,
-    pub message: String,
-}
-
-impl fmt::Display for RuntimeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{}:{}:{}: {}",
-            self.span.source, self.span.line, self.span.column, self.message
-        )
-    }
-}
-
-impl std::error::Error for RuntimeError {}
-
-#[derive(Debug)]
-pub enum RunError {
-    Parse(Vec<Diagnostic>),
-    Runtime(RuntimeError),
-}
-
-impl fmt::Display for RunError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Parse(diagnostics) => {
-                for (index, diagnostic) in diagnostics.iter().enumerate() {
-                    if index > 0 {
-                        writeln!(formatter)?;
-                    }
-                    write!(formatter, "{diagnostic}")?;
-                }
-                Ok(())
-            }
-            Self::Runtime(error) => error.fmt(formatter),
-        }
-    }
-}
-
-impl std::error::Error for RunError {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Position {
     pub x: u32,
     pub y: u32,
     pub z: u32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Direction {
-    North,
-    East,
-    South,
-    West,
-}
-
-impl Direction {
-    pub fn left(self) -> Self {
-        match self {
-            Self::North => Self::West,
-            Self::West => Self::South,
-            Self::South => Self::East,
-            Self::East => Self::North,
-        }
-    }
-
-    pub fn right(self) -> Self {
-        match self {
-            Self::North => Self::East,
-            Self::East => Self::South,
-            Self::South => Self::West,
-            Self::West => Self::North,
-        }
-    }
-
-    pub fn opposite(self) -> Self {
-        self.left().left()
-    }
-
-    pub fn from_name(value: &str) -> Option<Self> {
-        match canonical(value).as_str() {
-            "NORDEN" | "NORTH" | "N" => Some(Self::North),
-            "OSTEN" | "EAST" | "O" | "E" => Some(Self::East),
-            "SUDEN" | "SÜDEN" | "SOUTH" | "S" => Some(Self::South),
-            "WESTEN" | "WEST" | "W" => Some(Self::West),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Color {
-    Red,
-    Yellow,
-    Blue,
-    Green,
-    Black,
-}
-
-impl Color {
-    pub fn from_name(value: &str) -> Option<Self> {
-        match canonical(value).as_str() {
-            "ROT" | "RED" => Some(Self::Red),
-            "GELB" | "YELLOW" => Some(Self::Yellow),
-            "BLAU" | "BLUE" => Some(Self::Blue),
-            "GRÜN" | "GRUEN" | "GREEN" => Some(Self::Green),
-            "SCHWARZ" | "BLACK" => Some(Self::Black),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Red => "rot",
-            Self::Yellow => "gelb",
-            Self::Blue => "blau",
-            Self::Green => "grün",
-            Self::Black => "schwarz",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
