@@ -225,44 +225,50 @@ fn run_cli() -> Result<(), String> {
 
     let mut resolver = FilesystemResolver;
     run_with_resolver(&source, &source_identifier, &mut resolver, &mut host).map_err(run_error)?;
-    print_world(&host.world);
+    print_world(&host.world).map_err(|error| error.to_string())?;
     Ok(())
 }
 
-fn print_world(world: &World) {
+fn print_world(world: &World) -> io::Result<()> {
+    let stdout = io::stdout();
+    let mut output = io::BufWriter::new(stdout.lock());
     let position = world.robot_position();
-    println!(
+    writeln!(
+        output,
         "Robot Karol: ({}, {}, {}) facing {}",
         position.x,
         position.y,
         position.z,
         direction_name(world.direction())
-    );
+    )?;
     if !world.backpack_monitoring() {
-        println!("Backpack monitoring: disabled");
+        writeln!(output, "Backpack monitoring: disabled")?;
     } else {
         match (world.backpack_count(), world.backpack_capacity()) {
-            (None, _) => println!("Backpack: unlimited bricks"),
+            (None, _) => writeln!(output, "Backpack: unlimited bricks")?,
             (Some(count), Some(capacity)) => {
-                println!("Backpack: {count}/{capacity} bricks")
+                writeln!(output, "Backpack: {count}/{capacity} bricks")?;
             }
-            (Some(count), None) => println!("Backpack: {count} bricks"),
+            (Some(count), None) => writeln!(output, "Backpack: {count} bricks")?,
         }
     }
-    for (x, y, colors) in world.brick_stacks() {
-        let stack = colors
-            .iter()
-            .map(|color| color.name())
-            .collect::<Vec<_>>()
-            .join(", ");
-        println!("Bricks at ({x}, {y}): {stack}");
+    for (x, y, colors) in world.brick_stacks_iter() {
+        write!(output, "Bricks at ({x}, {y}): ")?;
+        for (index, color) in colors.iter().enumerate() {
+            if index > 0 {
+                output.write_all(b", ")?;
+            }
+            write!(output, "{}", color.name())?;
+        }
+        writeln!(output)?;
     }
-    for (x, y, color) in world.marks() {
-        println!("Mark at ({x}, {y}): {}", color.name());
+    for (x, y, color) in world.marks_iter() {
+        writeln!(output, "Mark at ({x}, {y}): {}", color.name())?;
     }
-    for (x, y) in world.cuboids() {
-        println!("Cuboid at ({x}, {y})");
+    for (x, y) in world.cuboids_iter() {
+        writeln!(output, "Cuboid at ({x}, {y})")?;
     }
+    output.flush()
 }
 
 fn parse_u32(value: &str, description: &str) -> Result<u32, String> {
