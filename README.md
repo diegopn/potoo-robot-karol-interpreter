@@ -151,10 +151,10 @@ On macOS, add the `export PATH="$HOME/.local/bin:$PATH"` line to `~/.zprofile` t
 
 ## Install from source
 
-With Rust 1.93 or later and network access, Cargo can install the command from the v0.1.0 source:
+With Rust 1.93 or later and network access, Cargo can install the command from the v0.2.0 source:
 
 ```sh
-cargo install --git https://github.com/diegopn/potoo-robot-karol-interpreter.git --tag v0.1.0 --locked --bin potoo-robot-karol
+cargo install --git https://github.com/diegopn/potoo-robot-karol-interpreter.git --tag v0.2.0 --locked --bin potoo-robot-karol
 ```
 
 ## Use as a Rust library
@@ -163,7 +163,7 @@ Add the crate as a dependency:
 
 ```toml
 [dependencies]
-potoo-robot-karol-interpreter = { git = "https://github.com/diegopn/potoo-robot-karol-interpreter.git", tag = "v0.1.0" }
+potoo-robot-karol-interpreter = { git = "https://github.com/diegopn/potoo-robot-karol-interpreter.git", tag = "v0.2.0" }
 ```
 
 Execute a source string against a world, then inspect the resulting state:
