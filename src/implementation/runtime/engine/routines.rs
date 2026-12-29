@@ -54,15 +54,13 @@ impl<H: Host> Machine<'_, H> {
         }
         let old_speed = self.host.world().fast;
         self.call_depth += 1;
+        let previous_conditions = std::mem::take(&mut self.condition_values);
         if expected_kind == RoutineKind::Condition {
-            self.condition_values.push(false);
+            self.condition_values.push(None);
         }
         let flow = self.execute_block(&routine.body, &values);
-        let condition_value = if expected_kind == RoutineKind::Condition {
-            self.condition_values.pop().unwrap_or(false)
-        } else {
-            false
-        };
+        let condition_value = self.condition_values.pop().flatten();
+        self.condition_values = previous_conditions;
         let speed_changed = self.host.world().fast != old_speed;
         self.host.world_mut().fast = old_speed;
         if speed_changed {
@@ -74,7 +72,10 @@ impl<H: Host> Machine<'_, H> {
             Ok(flow) if expected_kind == RoutineKind::Instruction => Ok(flow),
             Ok(flow) if flow == Flow::Stop => Ok(Flow::Stop),
             Ok(_) => {
-                self.condition_values.push(condition_value);
+                let value = condition_value.ok_or_else(|| {
+                    Self::runtime_error(span, "a Bedingung must produce WAHR or FALSCH")
+                })?;
+                self.condition_values.push(Some(value));
                 Ok(Flow::Continue)
             }
             Err(error) => Err(error),

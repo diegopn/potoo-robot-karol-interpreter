@@ -90,7 +90,7 @@ impl<H: Host> Machine<'_, H> {
                         "WAHR and FALSCH are only valid inside a Bedingung definition",
                     ));
                 };
-                *result = *value;
+                *result = Some(*value);
                 Ok(Flow::Continue)
             }
         }

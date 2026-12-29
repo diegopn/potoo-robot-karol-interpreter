@@ -194,6 +194,9 @@ fn run_cli() -> Result<(), String> {
     if let Some(maximum_jump) = configuration.maximum_jump {
         host.world.set_maximum_jump_height(maximum_jump);
     }
+    if let Some((x, y, direction)) = configuration.robot {
+        host.world.set_robot(x, y, direction).map_err(world_error)?;
+    }
     for setting in configuration.setup {
         match setting {
             WorldSetup::Bricks(x, y, colors) => {
@@ -219,9 +222,6 @@ fn run_cli() -> Result<(), String> {
         .map_err(world_error)?;
     host.world
         .set_backpack_monitoring(configuration.backpack_monitoring);
-    if let Some((x, y, direction)) = configuration.robot {
-        host.world.set_robot(x, y, direction).map_err(world_error)?;
-    }
 
     let mut resolver = FilesystemResolver;
     run_with_resolver(&source, &source_identifier, &mut resolver, &mut host).map_err(run_error)?;

@@ -41,6 +41,10 @@ pub(in crate::implementation) fn lex(
     let mut column = 1;
     let mut chars = scan_source.char_indices().peekable();
     while let Some((start, ch)) = chars.next() {
+        if start == 0 && ch == '\u{feff}' {
+            offset = ch.len_utf8();
+            continue;
+        }
         let span = Span {
             source: source_name.to_owned(),
             line,
@@ -85,14 +89,20 @@ pub(in crate::implementation) fn lex(
                 column += 1;
             }
             '{' => {
+                column += 1;
                 let mut closed = false;
-                for (index, comment_ch) in chars.by_ref() {
+                while let Some((index, comment_ch)) = chars.next() {
                     end = index + comment_ch.len_utf8();
                     if comment_ch == '}' {
                         closed = true;
                         break;
                     }
-                    if comment_ch == '\n' {
+                    if comment_ch == '\r' || comment_ch == '\n' {
+                        if comment_ch == '\r' && chars.peek().is_some_and(|(_, next)| *next == '\n')
+                        {
+                            let (index, next) = chars.next().expect("peeked newline");
+                            end = index + next.len_utf8();
+                        }
                         line += 1;
                         column = 1;
                     } else {
@@ -108,6 +118,7 @@ pub(in crate::implementation) fn lex(
                 column += 1;
             }
             '"' => {
+                column += 1;
                 let mut value = String::new();
                 let mut closed = false;
                 let mut escaped = false;
@@ -174,7 +185,22 @@ pub(in crate::implementation) fn lex(
             '+' => push_token(&mut tokens, TokenKind::Plus, span, start, end, &mut column),
             '-' => push_token(&mut tokens, TokenKind::Minus, span, start, end, &mut column),
             '*' => {
-                if chars.peek().is_some_and(|(_, next)| next.is_alphabetic()) {
+                let closing = chars
+                    .clone()
+                    .take_while(|(_, next)| next.is_alphanumeric() || *next == '_')
+                    .map(|(_, next)| next)
+                    .collect::<String>()
+                    .to_uppercase();
+                if matches!(
+                    closing.as_str(),
+                    "PROGRAMM"
+                        | "EINFÜGEN"
+                        | "ANWEISUNG"
+                        | "METHODE"
+                        | "BEDINGUNG"
+                        | "WENN"
+                        | "WIEDERHOLE"
+                ) {
                     let mut word = String::from("*");
                     while let Some((index, next)) = chars.peek().copied() {
                         if next.is_alphanumeric() || next == '_' {
@@ -301,4 +327,19 @@ fn push_token(
         end,
     });
     *column += 1;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comments_and_strings_preserve_columns() {
+        let tokens = lex("{x} Unbekannt", "test").unwrap();
+        assert_eq!(tokens[0].span.column, 5);
+        let tokens = lex("Warten(\"x\") )", "test").unwrap();
+        assert_eq!(tokens[4].span.column, 13);
+        let tokens = lex("{ä\r\nβ} X", "test").unwrap();
+        assert_eq!((tokens[0].span.line, tokens[0].span.column), (2, 4));
+    }
 }

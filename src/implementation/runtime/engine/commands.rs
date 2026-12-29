@@ -110,7 +110,6 @@ impl<H: Host> Machine<'_, H> {
             }
             "BEENDEN" => {
                 require_arity(arguments, 0, span)?;
-                self.host.on_event(WorldEvent::ProgramEnded);
                 return Ok(Flow::Stop);
             }
             "SCHNELL" | "LANGSAM" => {

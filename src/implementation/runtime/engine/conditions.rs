@@ -6,7 +6,11 @@ impl<H: Host> Machine<'_, H> {
         condition: &ConditionCall,
         environment: &Environment<'_>,
     ) -> Result<bool, RuntimeError> {
-        let (name, negate) = split_condition_name(&condition.name, condition.negate);
+        let (name, negate) = if self.program.routines.contains_key(&condition.name) {
+            (condition.name.as_str(), condition.negate)
+        } else {
+            split_condition_name(&condition.name, condition.negate)
+        };
         let result = match name {
             "WAHR" => {
                 require_arity(&condition.arguments, 0, &condition.span)?;
@@ -30,6 +34,12 @@ impl<H: Host> Machine<'_, H> {
                             && cell.is_some_and(|(x, y)| {
                                 self.host.world().brick_count_at(x, y) == expected as usize
                             })
+                    }
+                    [Argument::Color(Color::Black, span)] => {
+                        return Err(Self::runtime_error(
+                            span,
+                            "black is not a valid brick color",
+                        ));
                     }
                     [Argument::Color(color, _)] => {
                         cell.is_some_and(|(x, y)| self.host.world().bricks_at(x, y).contains(color))
@@ -98,12 +108,6 @@ impl<H: Host> Machine<'_, H> {
                     },
                 }
             }
-            _ if name.starts_with("IST") && name.ends_with("ZIEGEL") => {
-                return Err(Self::runtime_error(
-                    &condition.span,
-                    "unknown brick condition",
-                ));
-            }
             _ => {
                 let flow = self.call_routine(
                     &condition.name,
@@ -116,7 +120,7 @@ impl<H: Host> Machine<'_, H> {
                     self.halted = true;
                     return Ok(false);
                 }
-                self.condition_values.pop().unwrap_or(false)
+                self.condition_values.pop().flatten().unwrap_or(false)
             }
         };
         Ok(if negate { !result } else { result })
