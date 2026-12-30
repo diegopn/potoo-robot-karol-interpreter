@@ -62,6 +62,16 @@ impl<'a> Parser<'a> {
                 )
             })
             .ok_or_else(|| vec![self.diagnostic(start.clone(), "missing endeEinfügen")])?;
+        if matches!(first.kind, TokenKind::String(_))
+            && self.tokens[self.cursor + 1..terminator_index]
+                .iter()
+                .any(|token| !matches!(token.kind, TokenKind::Separator))
+        {
+            return Err(vec![self.diagnostic(
+                self.tokens[self.cursor + 1].span.clone(),
+                "unexpected content after quoted library path",
+            )]);
+        }
         let request = match &first.kind {
             TokenKind::String(value) => value.clone(),
             _ => self.source[first.start..self.tokens[terminator_index].start]

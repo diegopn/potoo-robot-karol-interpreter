@@ -42,6 +42,12 @@ impl<'a> Parser<'a> {
             let fast = self
                 .token_word(&token)
                 .is_some_and(|word| canonical(word) == "SCHNELL");
+            let arguments = self.parse_arguments()?;
+            if !arguments.is_empty() {
+                return Err(vec![
+                    self.diagnostic(token.span, "speed commands take no arguments"),
+                ]);
+            }
             return Ok(Statement::Speed {
                 fast,
                 span: token.span,

@@ -54,13 +54,13 @@ The language includes one- and two-branch `wenn [nicht] ... dann ... [sonst ...]
 
 ## World model
 
-The world has configurable width, length, and height, outer walls, optional interior walls, cuboids, colored brick stacks, and colored marks. It tracks Karol's position, direction, maximum jump height, and backpack. Coordinates are one-based; north increases `y`, east increases `x`. Karol begins at `(1, 1)` facing east in a default 10 by 10 by 10 world. The default backpack has an unlimited supply of bricks. A finite backpack count and capacity can be set through the world API or CLI.
+The world has configurable width, length, and height, outer walls, optional interior walls, cuboids, colored brick stacks, and colored marks. It tracks Karol's position, direction, maximum jump height, and backpack. Coordinates are one-based; north increases `y`, east increases `x`. Karol begins at `(1, 1)` facing east in a default 10 by 10 by 10 world. The default backpack has an unlimited supply of bricks. A finite backpack count and capacity can be set through the world API or CLI. Disabling monitoring preserves the configured count and capacity. Brick operations while disabled do not change them. Re-enabling monitoring resumes from the preserved values.
 
 A stack can reach the world's height. A step changes Karol's height to match the next cell when the height difference is within the configured jump limit. Cuboids and walls block movement. The program can place or remove bricks and marks; cuboids are part of the initial world and cannot be changed by program instructions. When Karol picks up a mixed-color stack, it removes the top brick.
 
 ## Host API
 
-The crate exposes `parse`, `parse_with_resolver`, `execute`, `run`, and `run_with_resolver`. `World` is the mutable environment. Implement `Host` to receive movement, turns, brick and mark changes, wait requests, tone requests, speed changes, and program termination. An embedding application can render or animate each event and choose how to handle waiting and sound.
+The crate exposes `parse`, `parse_with_resolver`, `execute`, `run`, and `run_with_resolver`. `World` is the mutable environment. Implement `Host` to receive movement, turns, brick and mark changes, wait requests, tone requests, speed changes, and program termination. An embedding application can render or animate each event and choose how to handle waiting and sound. An explicit `Beenden` emits `ProgramEnded` after routine speed restoration. Natural completion and errors do not emit this event. World changes made before an error remain visible to the host. Brick placement events report the height after placement, and pickup events report the remaining stack height.
 
 ## Command-line runner
 
@@ -206,3 +206,5 @@ No Figshare DOI is assigned for this project. Use the repository's [main branch]
 Suggested reference (ABNT NBR 6023:2018):
 
 > NASCIMENTO, Diego Pereira do. *Robot Karol Interpreter*. 2026. Programa de computador. Disponível em: https://github.com/diegopn/potoo-robot-karol-interpreter/tree/main. Acesso em: 3 dez. 2026.
+
+`LinksDrehen` and `RechtsDrehen` take no arguments. The parser rejects calls to a later routine in the same source file. Declaration order is not checked across files. Unknown routine names are still reported when executed.

@@ -107,6 +107,14 @@ fn build_program(
     let body = collector
         .include_module(source, source_name, true, 0)
         .unwrap_or_default();
+    validate_declaration_order(&body, &collector.routines, &mut collector.diagnostics);
+    for routine in collector.routines.values() {
+        validate_declaration_order(
+            &routine.body,
+            &collector.routines,
+            &mut collector.diagnostics,
+        );
+    }
     if collector.diagnostics.is_empty() {
         Ok(Program {
             routines: collector.routines,
@@ -129,4 +137,64 @@ pub fn parse_with_resolver(
     resolver: &mut impl SourceResolver,
 ) -> Result<Program, Vec<Diagnostic>> {
     build_program(source, source_identifier, Some(resolver))
+}
+
+fn validate_declaration_order(
+    statements: &[Statement],
+    routines: &HashMap<String, Arc<Routine>>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    fn check(
+        name: &str,
+        span: &Span,
+        routines: &HashMap<String, Arc<Routine>>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        if let Some(routine) = routines.get(name)
+            && span.source == routine.span.source
+            && (span.line, span.column) < (routine.span.line, routine.span.column)
+        {
+            diagnostics.push(Diagnostic {
+                span: span.clone(),
+                message: format!("routine `{}` is used before its declaration", routine.name),
+            });
+        }
+    }
+    fn condition(
+        call: &ConditionCall,
+        routines: &HashMap<String, Arc<Routine>>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let name = if routines.contains_key(&call.name) {
+            call.name.as_str()
+        } else {
+            call.name.strip_prefix("NICHT").unwrap_or(&call.name)
+        };
+        check(name, &call.span, routines, diagnostics);
+    }
+    for statement in statements {
+        match statement {
+            Statement::Call { name, span, .. } => check(name, span, routines, diagnostics),
+            Statement::If {
+                condition: call,
+                then_body,
+                else_body,
+                ..
+            } => {
+                condition(call, routines, diagnostics);
+                validate_declaration_order(then_body, routines, diagnostics);
+                validate_declaration_order(else_body, routines, diagnostics);
+            }
+            Statement::Repeat { mode, body, .. } => {
+                match mode {
+                    RepeatMode::While(call)
+                    | RepeatMode::PostWhile(call)
+                    | RepeatMode::PostUntil(call) => condition(call, routines, diagnostics),
+                    _ => {}
+                }
+                validate_declaration_order(body, routines, diagnostics);
+            }
+            _ => {}
+        }
+    }
 }

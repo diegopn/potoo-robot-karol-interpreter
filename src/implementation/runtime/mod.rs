@@ -87,10 +87,13 @@ pub fn execute(program: &Program, host: &mut impl Host) -> Result<(), RunError> 
         condition_values: Vec::new(),
         halted: false,
     };
-    machine
+    let flow = machine
         .execute_block(&program.body, &HashMap::new())
-        .map(|_| ())
-        .map_err(RunError::Runtime)
+        .map_err(RunError::Runtime)?;
+    if flow == Flow::Stop {
+        machine.host.on_event(WorldEvent::ProgramEnded);
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +107,6 @@ struct Machine<'a, H: Host> {
     host: &'a mut H,
     steps: u64,
     call_depth: usize,
-    condition_values: Vec<bool>,
+    condition_values: Vec<Option<bool>>,
     halted: bool,
 }

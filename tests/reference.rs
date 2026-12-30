@@ -507,7 +507,13 @@ fn wall_conditions_include_walls_cuboids_and_unclimbable_brick_stacks() {
         .set_bricks(3, 2, vec![Color::Red, Color::Blue])
         .expect("stack is valid");
 
-    for world in [interior_wall, cuboid, high_stack] {
+    assert!(!high_stack.front_is_wall());
+    let mut blocked = TestHost {
+        world: high_stack,
+        events: Vec::new(),
+    };
+    assert!(run("Schritt", &mut blocked).is_err());
+    for world in [interior_wall, cuboid] {
         let mut host = TestHost {
             world,
             events: Vec::new(),
@@ -529,10 +535,7 @@ fn three_dimensional_world_handles_jump_height_walls_cuboids_and_invalid_states(
     world
         .set_bricks(2, 1, vec![Color::Red, Color::Blue])
         .expect("stack fits the world height");
-    assert!(
-        world.front_is_wall(),
-        "two-level climb is blocked by the default jump limit"
-    );
+    assert!(!world.front_is_wall(), "a tall stack is not a wall");
     world.set_maximum_jump_height(2);
     assert!(!world.front_is_wall());
     let mut host = TestHost {
@@ -725,4 +728,129 @@ fn syntax_errors_overflow_and_invalid_loop_counts_are_reported() {
         run("Hinlegen(9223372036854775807 + 1)", &mut host),
         Err(RunError::Runtime(_))
     ));
+}
+
+#[test]
+fn declared_conditions_speed_commands_and_explicit_end_are_consistent() {
+    let mut host = TestHost::new(4, 4, 4);
+    run(
+        "\u{feff}Bedingung NichtIstNorden FALSCH *Bedingung\nBedingung IstKeinZiegel WAHR *Bedingung\nwenn NichtIstNorden dann Ton sonst Langsam() endewenn\nwenn IstKeinZiegel dann Ton endewenn\nAnweisung A Schnell() Beenden *Anweisung A",
+        &mut host,
+    )
+    .expect("declared conditions and speed calls should work");
+    assert_eq!(host.events.last(), Some(&WorldEvent::ProgramEnded));
+    assert_eq!(host.events[0], WorldEvent::SpeedChanged { fast: false });
+    assert!(host.events.contains(&WorldEvent::Tone));
+    assert_eq!(
+        host.events[host.events.len() - 2],
+        WorldEvent::SpeedChanged { fast: false }
+    );
+    assert!(run("Schnell(1)", &mut host).is_err());
+    assert!(parse("Hinlegen(1+".repeat(300).as_str()).is_err());
+}
+
+#[test]
+fn flat_expression_depth_is_rejected_before_evaluation() {
+    let mut host = TestHost::new(4, 4, 4);
+    let valid = format!("Hinlegen({})", vec!["1"; 30].join("+"));
+    assert!(parse(&valid).is_ok());
+    let deep = format!("Hinlegen({})", vec!["1"; 20_000].join("+"));
+    assert!(run(&deep, &mut host).is_err());
+}
+
+#[test]
+fn quoted_import_rejects_trailing_text() {
+    let mut resolver = MemoryResolver(HashMap::from([("empty.karol".to_owned(), String::new())]));
+    assert!(
+        parse_with_resolver(
+            "Einfügen \"empty.karol\" lixo endeEinfügen",
+            "main.karol",
+            &mut resolver
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn conditions_require_a_result_and_instructions_cannot_set_it() {
+    let mut host = TestHost::new(4, 4, 4);
+    assert!(run("Bedingung A *Bedingung wenn A dann Ton endewenn", &mut host).is_err());
+    assert!(
+        run(
+            "Anweisung A WAHR *Anweisung Bedingung B A *Bedingung wenn B dann Ton endewenn",
+            &mut host
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn multiplication_accepts_names_without_surrounding_spaces() {
+    let mut host = TestHost::new(4, 4, 8);
+    run("Anweisung A(n) Hinlegen(2*n) *Anweisung A(2)", &mut host).unwrap();
+    assert_eq!(host.world.brick_count_at(2, 1), 4);
+}
+
+#[test]
+fn brick_conditions_reject_black_but_marks_accept_it() {
+    let mut host = TestHost::new(3, 3, 3);
+    for color in ["rot", "gelb", "blau", "grün"] {
+        run(
+            &format!("wenn IstZiegel({color}) dann Ton endewenn"),
+            &mut host,
+        )
+        .unwrap();
+    }
+    for condition in ["IstZiegel(schwarz)", "NichtIstZiegel(schwarz)"] {
+        assert!(run(&format!("wenn {condition} dann Ton endewenn"), &mut host).is_err());
+    }
+    run("wenn IstMarke(schwarz) dann Ton endewenn", &mut host).unwrap();
+}
+
+#[test]
+fn calls_before_declaration_are_rejected_but_recursion_is_allowed() {
+    assert!(parse("A Anweisung A Ton *Anweisung").is_err());
+    assert!(parse("wenn FALSCH dann A endewenn Anweisung A Ton *Anweisung").is_err());
+    assert!(parse("Anweisung A(n) wenn FALSCH dann A(n) endewenn *Anweisung A(1)").is_ok());
+}
+
+#[test]
+fn brick_events_report_resulting_height_and_monitoring_preserves_count() {
+    let mut host = TestHost::new(3, 3, 3);
+    host.world.set_backpack(Some(3), Some(3)).unwrap();
+    host.world.set_backpack_monitoring(false);
+    run("Hinlegen(2) Aufheben", &mut host).unwrap();
+    assert_eq!(host.world.backpack_count(), Some(3));
+    let placed = host
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            WorldEvent::BrickPlaced { position, .. } => Some(position.z),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let picked = host
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            WorldEvent::BrickPickedUp { position, .. } => Some(position.z),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(placed, [1, 2]);
+    assert_eq!(picked, [1]);
+    host.world.set_backpack_monitoring(true);
+    run("Hinlegen", &mut host).unwrap();
+    assert_eq!(host.world.backpack_count(), Some(2));
+}
+
+#[test]
+fn only_explicit_completion_emits_an_end_event_and_errors_keep_world_changes() {
+    let mut host = TestHost::new(3, 3, 3);
+    run("Ton", &mut host).unwrap();
+    assert!(!host.events.contains(&WorldEvent::ProgramEnded));
+    run("Beenden", &mut host).unwrap();
+    assert!(host.events.contains(&WorldEvent::ProgramEnded));
+    assert!(run("Hinlegen Schritt(20)", &mut host).is_err());
+    assert_eq!(host.world.brick_count_at(2, 1), 1);
 }

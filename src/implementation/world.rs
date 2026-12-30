@@ -320,8 +320,7 @@ impl World {
         {
             return true;
         }
-        let target_height = self.brick_count_at(x, y) as u32;
-        self.robot.z.abs_diff(target_height) > self.maximum_jump_height
+        false
     }
 
     pub(in crate::implementation) fn front_cell(&self) -> Option<(u32, u32)> {
@@ -364,7 +363,11 @@ impl World {
     pub(in crate::implementation) fn move_forward(
         &mut self,
     ) -> Result<(Position, Position), String> {
-        if self.front_is_wall() {
+        if self.front_is_wall()
+            || self.front_cell().is_some_and(|(x, y)| {
+                self.robot.z.abs_diff(self.brick_count_at(x, y) as u32) > self.maximum_jump_height
+            })
+        {
             return Err(
                 "Karol cannot step forward: a wall, cuboid, or excessive height blocks the way"
                     .to_owned(),
