@@ -74,6 +74,12 @@ impl<'a> Parser<'a> {
                 break;
             }
             let operator_span = self.advance().span;
+            if matches!(self.current().kind, TokenKind::Plus | TokenKind::Minus) {
+                return Err(vec![self.diagnostic(
+                    self.current().span.clone(),
+                    "parenthesize a signed operand after a binary operator, for example 3 + (-2)",
+                )]);
+            }
             let (right, right_height) = self.expression_with_height(precedence + 1)?;
             height = height.max(right_height) + 1;
             if height > MAX_NESTING {
