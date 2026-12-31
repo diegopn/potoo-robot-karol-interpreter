@@ -6,10 +6,14 @@ impl<H: Host> Machine<'_, H> {
         condition: &ConditionCall,
         environment: &Environment<'_>,
     ) -> Result<bool, RuntimeError> {
-        let (name, negate) = if self.program.routines.contains_key(&condition.name) {
+        let (name, negate) = split_condition_name(&condition.name, condition.negate);
+        // A user-defined routine can have a name that begins with NICHT.
+        let (name, negate) = if name.len() != condition.name.len()
+            && self.program.routines.contains_key(&condition.name)
+        {
             (condition.name.as_str(), condition.negate)
         } else {
-            split_condition_name(&condition.name, condition.negate)
+            (name, negate)
         };
         let result = match name {
             "WAHR" => {
@@ -109,7 +113,7 @@ impl<H: Host> Machine<'_, H> {
                 }
             }
             _ => {
-                let flow = self.call_routine(
+                let (flow, value) = self.call_routine(
                     &condition.name,
                     &condition.arguments,
                     RoutineKind::Condition,
@@ -120,7 +124,7 @@ impl<H: Host> Machine<'_, H> {
                     self.halted = true;
                     return Ok(false);
                 }
-                self.condition_values.pop().flatten().unwrap_or(false)
+                value.unwrap_or(false)
             }
         };
         Ok(if negate { !result } else { result })

@@ -41,7 +41,11 @@ impl<'a> Parser<'a> {
     }
 
     fn word_is(&self, expected: &str) -> bool {
-        self.current_word().is_some_and(|word| word == expected)
+        match &self.current().kind {
+            TokenKind::Word(word) if word.is_ascii() => word.trim().eq_ignore_ascii_case(expected),
+            TokenKind::Word(word) => canonical(word) == expected,
+            _ => false,
+        }
     }
 
     fn at_end(&self) -> bool {

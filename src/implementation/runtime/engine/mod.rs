@@ -84,7 +84,7 @@ impl<H: Host> Machine<'_, H> {
                 Ok(Flow::Continue)
             }
             Statement::Truth { value, span } => {
-                let Some(result) = self.condition_values.last_mut() else {
+                let Some(result) = self.condition_value.as_mut() else {
                     return Err(Self::runtime_error(
                         span,
                         "WAHR and FALSCH are only valid inside a Bedingung definition",

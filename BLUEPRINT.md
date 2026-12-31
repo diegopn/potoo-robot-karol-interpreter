@@ -4,7 +4,7 @@
 
 Parses Robot Karol programs and executes commands, conditions and routines against a typed world model, returning structured diagnostics. This document describes the current local implementation and the boundaries future changes should preserve. The interpreter remains an independent Rust crate; IDE adapters and cross-interpreter orchestration belong outside this repository.
 
-- Package: `potoo-robot-karol-interpreter` `0.3.0`
+- Package: `potoo-robot-karol-interpreter` `0.4.0`
 - License: `GPL-3.0-or-later`
 - Repository: https://github.com/diegopn/potoo-robot-karol-interpreter
 - Executable target(s):

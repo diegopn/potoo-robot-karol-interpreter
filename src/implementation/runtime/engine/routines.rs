@@ -8,8 +8,9 @@ impl<H: Host> Machine<'_, H> {
         expected_kind: RoutineKind,
         environment: &Environment<'_>,
         span: &Span,
-    ) -> Result<Flow, RuntimeError> {
-        let routine = self.program.routines.get(name).cloned().ok_or_else(|| {
+    ) -> Result<(Flow, Option<bool>), RuntimeError> {
+        let program = self.program;
+        let routine = program.routines.get(name).ok_or_else(|| {
             Self::runtime_error(span, format!("unknown Robot Karol routine `{name}`"))
         })?;
         if routine.kind != expected_kind {
@@ -39,7 +40,7 @@ impl<H: Host> Machine<'_, H> {
                 "maximum routine call depth exceeded",
             ));
         }
-        let mut values = HashMap::with_capacity(routine.parameters.len());
+        let mut values = Environment::with_capacity(routine.parameters.len());
         for (parameter, argument) in routine.parameters.iter().zip(arguments) {
             let Argument::Number(expression) = argument else {
                 return Err(Self::runtime_error(
@@ -54,13 +55,11 @@ impl<H: Host> Machine<'_, H> {
         }
         let old_speed = self.host.world().fast;
         self.call_depth += 1;
-        let previous_conditions = std::mem::take(&mut self.condition_values);
-        if expected_kind == RoutineKind::Condition {
-            self.condition_values.push(None);
-        }
+        let previous_condition = self.condition_value.take();
+        self.condition_value = (expected_kind == RoutineKind::Condition).then_some(None);
         let flow = self.execute_block(&routine.body, &values);
-        let condition_value = self.condition_values.pop().flatten();
-        self.condition_values = previous_conditions;
+        let condition_value = self.condition_value.take().flatten();
+        self.condition_value = previous_condition;
         let speed_changed = self.host.world().fast != old_speed;
         self.host.world_mut().fast = old_speed;
         if speed_changed {
@@ -69,14 +68,13 @@ impl<H: Host> Machine<'_, H> {
         }
         self.call_depth -= 1;
         match flow {
-            Ok(flow) if expected_kind == RoutineKind::Instruction => Ok(flow),
-            Ok(flow) if flow == Flow::Stop => Ok(Flow::Stop),
+            Ok(flow) if expected_kind == RoutineKind::Instruction => Ok((flow, None)),
+            Ok(flow) if flow == Flow::Stop => Ok((Flow::Stop, None)),
             Ok(_) => {
                 let value = condition_value.ok_or_else(|| {
                     Self::runtime_error(span, "a Bedingung must produce WAHR or FALSCH")
                 })?;
-                self.condition_values.push(Some(value));
-                Ok(Flow::Continue)
+                Ok((Flow::Continue, Some(value)))
             }
             Err(error) => Err(error),
         }
@@ -90,7 +88,7 @@ impl<H: Host> Machine<'_, H> {
         match expression {
             NumericExpression::Literal(value, _) => Ok(*value),
             NumericExpression::Variable(name, span) => {
-                environment.get(name.as_str()).copied().ok_or_else(|| {
+                environment.get(name.as_str()).ok_or_else(|| {
                     Self::runtime_error(span, format!("unknown integer parameter `{name}`"))
                 })
             }
