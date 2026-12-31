@@ -119,7 +119,7 @@ impl<H: Host> Machine<'_, H> {
                 self.host.on_event(WorldEvent::SpeedChanged { fast });
             }
             _ => {
-                let flow = self.call_routine(
+                let (flow, _) = self.call_routine(
                     name,
                     arguments,
                     RoutineKind::Instruction,

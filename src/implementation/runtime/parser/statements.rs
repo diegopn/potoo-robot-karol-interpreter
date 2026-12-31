@@ -14,11 +14,7 @@ impl<'a> Parser<'a> {
         let mut statements = Vec::new();
         loop {
             self.skip_separators();
-            if self.at_end()
-                || self
-                    .current_word()
-                    .is_some_and(|word| stops.contains(&word.as_str()))
-            {
+            if self.at_end() || stops.iter().any(|word| self.word_is(word)) {
                 return Ok(statements);
             }
             statements.push(self.statement(depth)?);

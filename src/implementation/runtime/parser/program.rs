@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_module(mut self) -> Result<Module, Vec<Diagnostic>> {
@@ -109,6 +110,7 @@ impl<'a> Parser<'a> {
             )]);
         }
         let mut parameters: Vec<String> = Vec::new();
+        let mut parameter_names: Option<HashSet<String>> = None;
         if self.take_if(|kind| matches!(kind, TokenKind::LeftParen)) {
             if !self.take_if(|kind| matches!(kind, TokenKind::RightParen)) {
                 loop {
@@ -128,12 +130,19 @@ impl<'a> Parser<'a> {
                         )]);
                     }
                     let key = canonical(&parameter_name);
-                    if parameters.iter().any(|existing| canonical(existing) == key) {
+                    if parameters.len() == 16 {
+                        parameter_names = Some(parameters.iter().cloned().collect());
+                    }
+                    let duplicate = match &mut parameter_names {
+                        Some(names) => !names.insert(key.clone()),
+                        None => parameters.contains(&key),
+                    };
+                    if duplicate {
                         return Err(vec![
                             self.diagnostic(parameter.span, "duplicate parameter name"),
                         ]);
                     }
-                    parameters.push(parameter_name);
+                    parameters.push(key);
                     if self.take_if(|kind| matches!(kind, TokenKind::Comma)) {
                         continue;
                     }
@@ -159,10 +168,7 @@ impl<'a> Parser<'a> {
         self.advance();
         Ok(Routine {
             name,
-            parameters: parameters
-                .iter()
-                .map(|parameter| canonical(parameter))
-                .collect(),
+            parameters,
             kind,
             body,
             span: header.span,

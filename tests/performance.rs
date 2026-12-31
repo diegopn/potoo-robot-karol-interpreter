@@ -86,8 +86,17 @@ fn repeated_conditions_and_parameter_calls_keep_allocations_bounded() {
         "Anweisung MehrmalsDrehen(n)\n    wiederhole n mal\n        LinksDrehen\n    *Wiederhole\n*Anweisung\n\nProgramm\nwiederhole 30000 mal\n    MehrmalsDrehen(1)\n*Wiederhole\nendeProgramm\n",
         &mut routine_host,
     );
+    let mut custom_condition_host = NoopHost {
+        world: World::standard(),
+    };
+    let custom_condition_allocations = execute_and_count_allocations(
+        "Bedingung Ja WAHR *Bedingung\nProgramm\nwiederhole 50000 mal\n    wenn Ja dann Schnell endewenn\n*Wiederhole\nendeProgramm\n",
+        &mut custom_condition_host,
+    );
     assert!(
-        condition_allocations < 100 && routine_allocations < 35_000,
-        "100,000 condition checks allocated {condition_allocations} times; 30,000 one-parameter calls allocated {routine_allocations} times"
+        condition_allocations < 100
+            && routine_allocations < 100
+            && custom_condition_allocations < 100,
+        "condition checks allocated {condition_allocations} times; parameter calls {routine_allocations}; custom conditions {custom_condition_allocations}"
     );
 }

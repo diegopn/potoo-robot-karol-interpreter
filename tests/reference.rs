@@ -854,3 +854,63 @@ fn only_explicit_completion_emits_an_end_event_and_errors_keep_world_changes() {
     assert!(run("Hinlegen Schritt(20)", &mut host).is_err());
     assert_eq!(host.world.brick_count_at(2, 1), 1);
 }
+
+#[test]
+fn keyword_matching_preserves_unicode_uppercase_rules() {
+    let mut world = World::standard();
+    potoo_robot_karol_interpreter::run("prograMM\nſchritt\nendeProgramm\n", &mut world)
+        .expect("Unicode case mapping should remain available");
+    assert_eq!(world.robot_position().x, 2);
+}
+
+#[test]
+fn routine_arguments_use_the_callers_parameters_for_single_and_multiple_bindings() {
+    let mut host = TestHost::new(5, 5, 8);
+    let source = r#"
+Anweisung Inner(n)
+    Hinlegen(n)
+*Anweisung
+Anweisung Pair(a, b)
+    Inner(a + b)
+*Anweisung
+Anweisung Outer(n)
+    Pair(n, n + 1)
+    Inner(n)
+*Anweisung
+Programm
+    Outer(2)
+endeProgramm
+"#;
+    run(source, &mut host).expect("nested calls should bind arguments in the caller's scope");
+    assert_eq!(host.world.brick_count_at(2, 1), 7);
+    assert!(parse("Anweisung A(n, N) *Anweisung").is_err());
+}
+
+#[test]
+fn routine_parameters_reject_duplicate_names_case_insensitively() {
+    let source = "Anweisung Arbeit(Bäume,BÄUME)\n*Anweisung\nProgramm\nendeProgramm\n";
+    let errors = parse(source).err().expect("duplicate must fail");
+    assert!(errors[0].message.contains("duplicate parameter name"));
+    let valid = "Anweisung Arbeit(Bäume,Züge)\n*Anweisung\nProgramm\nendeProgramm\n";
+    parse(valid).unwrap();
+}
+
+#[test]
+fn parameter_duplicates_are_detected_before_and_after_the_lookup_threshold() {
+    for count in [0, 1, 10, 16, 17, 1000] {
+        let names: Vec<_> = (0..count).map(|i| format!("p{i}")).collect();
+        let source = format!(
+            "Anweisung Arbeit({})\n*Anweisung\nProgramm\nendeProgramm\n",
+            names.join(",")
+        );
+        parse(&source).unwrap();
+        if count > 0 {
+            let duplicate = format!(
+                "Anweisung Arbeit({},P0)\n*Anweisung\nProgramm\nendeProgramm\n",
+                names.join(",")
+            );
+            let errors = parse(&duplicate).err().expect("duplicate must fail");
+            assert!(errors[0].message.contains("duplicate parameter name"));
+        }
+    }
+}

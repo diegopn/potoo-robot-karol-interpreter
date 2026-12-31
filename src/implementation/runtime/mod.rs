@@ -22,7 +22,37 @@ struct Routine {
     span: Span,
 }
 
-type Environment<'a> = HashMap<&'a str, i64>;
+enum Environment<'a> {
+    Single(Option<(&'a str, i64)>),
+    Multiple(HashMap<&'a str, i64>),
+}
+
+impl<'a> Environment<'a> {
+    fn with_capacity(capacity: usize) -> Self {
+        if capacity <= 1 {
+            Self::Single(None)
+        } else {
+            Self::Multiple(HashMap::with_capacity(capacity))
+        }
+    }
+
+    fn insert(&mut self, name: &'a str, value: i64) {
+        match self {
+            Self::Single(slot) => *slot = Some((name, value)),
+            Self::Multiple(values) => {
+                values.insert(name, value);
+            }
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<i64> {
+        match self {
+            Self::Single(Some((key, value))) if *key == name => Some(*value),
+            Self::Single(_) => None,
+            Self::Multiple(values) => values.get(name).copied(),
+        }
+    }
+}
 
 struct Module {
     routines: Vec<Routine>,
@@ -43,7 +73,7 @@ impl Program {
             .filter(|routine| routine.kind == RoutineKind::Instruction)
             .map(|routine| routine.name.clone())
             .collect::<Vec<_>>();
-        names.sort_by_key(|name| canonical(name));
+        names.sort_by_cached_key(|name| canonical(name));
         names
     }
 
@@ -54,7 +84,7 @@ impl Program {
             .filter(|routine| routine.kind == RoutineKind::Condition)
             .map(|routine| routine.name.clone())
             .collect::<Vec<_>>();
-        names.sort_by_key(|name| canonical(name));
+        names.sort_by_cached_key(|name| canonical(name));
         names
     }
 }
@@ -84,11 +114,11 @@ pub fn execute(program: &Program, host: &mut impl Host) -> Result<(), RunError> 
         host,
         steps: 0,
         call_depth: 0,
-        condition_values: Vec::new(),
+        condition_value: None,
         halted: false,
     };
     let flow = machine
-        .execute_block(&program.body, &HashMap::new())
+        .execute_block(&program.body, &Environment::with_capacity(0))
         .map_err(RunError::Runtime)?;
     if flow == Flow::Stop {
         machine.host.on_event(WorldEvent::ProgramEnded);
@@ -107,6 +137,7 @@ struct Machine<'a, H: Host> {
     host: &'a mut H,
     steps: u64,
     call_depth: usize,
-    condition_values: Vec<Option<bool>>,
+    // The outer option tracks whether a condition is active, the inner its result.
+    condition_value: Option<Option<bool>>,
     halted: bool,
 }
